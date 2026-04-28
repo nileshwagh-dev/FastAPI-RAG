@@ -1,0 +1,206 @@
+RAG Documentation
+Introduction
+Team RAG is a smart internal knowledge platform designed to help organizations manage weekly reports, track progress, identify blockers, and generate summaries using AI. Instead of manually reading multiple reports from different teams, users can upload documents and ask questions in natural language. The system uses Retrieval-Augmented Generation (RAG) with local LLM models to provide secure and accurate answers.
+This platform is built with a modern full-stack architecture using React, FastAPI, Docker, ChromaDB, Redis, SQLite, and Ollama.
+
+1. Overall Architecture
+The system is divided into two layers:
+Public Layer
+Users access the application through the React frontend running on http://localhost:3000. Nginx serves the frontend and forwards all /api/* requests to the backend.
+Only port 3000 is exposed publicly. This means teammates on the company network or VPN only need one URL to access the platform.
+Internal Services Layer
+All other services run inside Docker and are not publicly accessible.
+FastAPI Backend – Port 8000
+Ollama LLM Runtime – Port 11434
+ChromaDB Vector Database – Port 8001
+Redis Queue Service – Port 6379
+SQLite Database – file based internal storage
+This improves security because backend services are hidden from external access.
+
+2. Startup Flow
+The application follows dependency-based startup order:
+Redis healthy → ChromaDB healthy → Ollama healthy → Backend healthy → Frontend starts
+Each service waits until the previous one becomes healthy. This avoids startup crashes and broken connections.
+
+3. Technology Stack
+Frontend Technologies
+React 18 for UI development
+React Router DOM for page routing
+Axios for API communication
+Tailwind CSS for styling
+Vite for fast builds and hot reload
+React Markdown for rendering AI answers
+React Dropzone for drag-and-drop uploads
+Recharts for admin dashboard graphs
+Lucide React icons for UI elements
+Backend Technologies
+FastAPI for REST APIs
+Uvicorn as ASGI server
+Pydantic for request validation
+SQLAlchemy ORM
+SQLite database
+aiosqlite async driver
+bcrypt for password hashing
+python-jose for JWT authentication
+httpx for Ollama API communication
+AI Stack
+Ollama local model runtime
+mistral:7b as primary language model
+nomic-embed-text for embeddings
+ChromaDB for vector search
+Infrastructure
+Docker Compose orchestration
+Persistent named volumes
+Internal Docker network
+
+4. Security Model
+Security is one of the core strengths of this platform.
+Public Port Access
+Only port 3000 is public.
+Internal Service Isolation
+Ports 8000, 11434, 8001, and 6379 are only available inside Docker network.
+Authentication
+Every request uses JWT tokens.
+Role-Based Access
+Users are grouped into:
+Admin – full system access
+Team Lead – upload and query own team data
+Member – view and query own team data only
+Data Isolation
+Queries automatically apply team_id filtering for non-admin users. This prevents one team from seeing another team’s data.
+
+5. Document Ingestion Flow
+When a user uploads a report, the following steps happen:
+Step 1: Upload and Validation
+Supported files:
+PDF
+DOCX
+XLSX / XLS
+TXT
+MD
+Maximum file size: 50 MB
+File is stored in:
+/data/uploads/{team_id}/{doc_id}
+Step 2: Text Extraction
+Different parsers are used:
+pdfplumber for PDFs
+python-docx for Word files
+openpyxl for Excel sheets
+Native reader for TXT and Markdown
+Step 3: Smart Chunking
+Text is split into chunks of:
+800 characters each
+150 character overlap
+This preserves context between chunks.
+Step 4: Embeddings
+Each chunk is converted into a 768-dimensional vector using nomic-embed-text.
+Step 5: Store in ChromaDB
+Vectors and metadata are saved in:
+Team-specific collection
+Global admin collection
+Step 6: Status Update
+Document status changes from processing to ready.
+
+6. Query Flow
+When users ask questions:
+Step 1: Convert Question to Embedding
+The same embedding model converts the question into vector format.
+Step 2: Similarity Search
+Top matching chunks are retrieved using cosine similarity.
+Step 3: Prompt Selection
+One of six query templates is selected.
+Step 4: LLM Answer Generation
+Mistral 7B generates grounded answers using retrieved chunks only.
+Step 5: Source Attribution
+Answer includes source files, team names, and labels.
+
+7. API Endpoints
+Authentication APIs
+POST /api/auth/login
+POST /api/auth/register
+GET /api/auth/me
+Team APIs
+POST /api/teams/
+GET /api/teams/
+GET /api/teams/{team_id}
+Document APIs
+POST /api/documents/upload
+GET /api/documents/
+GET /api/documents/{id}/status
+Admin APIs
+GET /api/admin/stats
+GET /api/admin/users
+Query APIs
+POST /api/query/weekly-summary
+POST /api/query/cross-team
+POST /api/query/blockers
+POST /api/query/goals-progress
+POST /api/query/monthly-rollup
+POST /api/query/ask
+
+8. Query Intelligence Modes
+The system supports six smart query modes:
+Weekly Summary – What did the team do this week?
+Cross-Team Comparison – Compare multiple teams
+Blockers Detection – Risks and delays
+Goals Progress – Progress against targets
+Monthly Rollup – Executive monthly summary
+Ask Anything – Freeform natural language questions
+
+9. Environment Configuration
+Main .env values:
+SECRET_KEY
+OLLAMA_MODEL=mistral:7b
+OLLAMA_EMBED_MODEL=nomic-embed-text
+CHUNK_SIZE=800
+CHUNK_OVERLAP=150
+TOP_K_RESULTS=8
+MAX_FILE_SIZE_MB=50
+ACCESS_TOKEN_EXPIRE_MINUTES=480
+
+10. Testing Guide
+Backend Health Check
+curl http://localhost:8000/health
+Expected response:
+{"status":"healthy","version":"1.0.0"}
+Swagger Testing
+Open:
+http://localhost:8000/docs
+Use Try It Out for each API.
+Frontend Testing
+Open:
+http://localhost:3000
+Login with admin credentials and test uploads, teams, users, and queries.
+
+11. Common Errors and Fixes
+401 Unauthorized
+Token expired or missing. Login again.
+No Results Found
+Document still processing or wrong filters.
+Wrong Week Label
+Week labels must match exact upload label.
+Ollama Slow Response
+Normal on CPU systems. Use smaller model if needed.
+Frontend 502 Error
+Backend still starting. Wait and refresh.
+
+12. Future Improvements
+PostgreSQL migration
+Kubernetes deployment
+CI/CD pipeline
+Prometheus + Grafana monitoring
+SSO integration
+Audit logs
+Worker queues with Celery
+
+13. Resume Summary
+PostgreSQL migration
+Kubernetes deployment
+CI/CD pipeline
+Prometheus + Grafana monitoring
+SSO integration
+Audit logs
+Worker queues with Celery
+
+14. Resume Summary
+Built a secure multi-tenant RAG platform using React, FastAPI, Docker, ChromaDB, Redis, SQLite, and Ollama to automate weekly reporting insights and team intelligence across organizations.
