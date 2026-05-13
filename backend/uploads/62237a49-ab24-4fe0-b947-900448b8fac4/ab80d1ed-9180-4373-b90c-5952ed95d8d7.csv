@@ -1,0 +1,41 @@
+Area,Existing Team Members Proficient with this area,Average Team Expertise (1 - 5)
+,,
+Python,35,Dark Green
+ML,4,One level below dark green
+Django,11,One level below dark green
+Java,40,Dark Green
+Spring Boot,12,Dark Green
+Angular,14,Dark Green
+ELK,7,Above Light Green
+Warrior FW,6,One level below dark green
+Mongo DB,13,Dark Green
+Influx DB,4,Light green
+MySql,18,Dark Green
+PHP,4,Above Light Green
+Robot FW,10,One level below dark green
+AWS,5,Light green
+Optical,8,One level below dark green
+L2/L3,8,Above Light Green
+NodeJS,4,Above Light Green
+IOT,4,Light green
+Dockers,18,Dark Green
+Web QA,12,One level below dark green
+K8s,13,Dark Green
+API QA,14,Above Light Green
+Jenkins,12,One level below dark green
+Kafka,11,Above Light Green
+Ajax,7,Above Light Green
+Jquery,8,Above Light Green
+JS,17,Above Light Green
+Ansible,5,One level below dark green
+C,9,Above Light Green
+React,2,Above Light Green
+Vim,27,Dark Green
+OKD,4,One level below dark green
+PgSql,6,Light green
+Selenium,8,Above Light Green
+5G,7,One level below dark green
+OpenSlice,4,Above Light Green
+Camunda,2,One level below dark green
+NMS/EMS,5,Above Light Green
+UX,3,Dark Green

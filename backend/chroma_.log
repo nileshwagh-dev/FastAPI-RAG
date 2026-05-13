@@ -1,0 +1,47 @@
+[1m
+
+                [38;5;069m(((((((((    [38;5;203m((((([38;5;220m####
+             [38;5;069m((((((((((((([38;5;203m((((((((([38;5;220m#########
+           [38;5;069m((((((((((((([38;5;203m((((((((((([38;5;220m###########
+         [38;5;069m(((((((((((((([38;5;203m(((((((((((([38;5;220m############
+        [38;5;069m((((((((((((([38;5;203m(((((((((((((([38;5;220m#############
+        [38;5;069m((((((((((((([38;5;203m(((((((((((((([38;5;220m#############
+         [38;5;069m(((((((((((([38;5;203m((((((((((((([38;5;220m##############
+         [38;5;069m(((((((((((([38;5;203m(((((((((((([38;5;220m##############
+           [38;5;069m(((((((((([38;5;203m((((((((((([38;5;220m#############
+             [38;5;069m(((((((([38;5;203m(((((((([38;5;220m##############
+                [38;5;069m((((([38;5;203m((((    [38;5;220m#########[0m
+
+    
+[1m
+Running Chroma
+[0m
+Saving data to: ./chroma_data
+Connect to chroma at: http://0.0.0.0:8001
+Getting started guide: https://docs.trychroma.com/getting-started
+
+
+INFO:     [12-05-2026 08:10:48] Set chroma_server_nofile to 65535
+INFO:     [12-05-2026 08:10:48] Anonymized telemetry enabled. See                     https://docs.trychroma.com/telemetry for more information.
+DEBUG:    [12-05-2026 08:10:48] Starting component System
+DEBUG:    [12-05-2026 08:10:48] Starting component OpenTelemetryClient
+DEBUG:    [12-05-2026 08:10:48] Starting component SqliteDB
+DEBUG:    [12-05-2026 08:10:48] Starting component QuotaEnforcer
+DEBUG:    [12-05-2026 08:10:48] Starting component Posthog
+DEBUG:    [12-05-2026 08:10:48] Starting component LocalSegmentManager
+DEBUG:    [12-05-2026 08:10:48] Starting component SegmentAPI
+INFO:     [12-05-2026 08:10:48] Started server process [3047940]
+INFO:     [12-05-2026 08:10:48] Waiting for application startup.
+INFO:     [12-05-2026 08:10:48] Application startup complete.
+INFO:     [12-05-2026 08:10:48] Uvicorn running on http://0.0.0.0:8001 (Press CTRL+C to quit)
+INFO:     [12-05-2026 08:10:54] Shutting down
+INFO:     [12-05-2026 08:10:54] Waiting for application shutdown.
+DEBUG:    [12-05-2026 08:10:54] Stopping component System
+DEBUG:    [12-05-2026 08:10:54] Stopping component SegmentAPI
+DEBUG:    [12-05-2026 08:10:54] Stopping component LocalSegmentManager
+DEBUG:    [12-05-2026 08:10:54] Stopping component Posthog
+DEBUG:    [12-05-2026 08:10:54] Stopping component QuotaEnforcer
+DEBUG:    [12-05-2026 08:10:54] Stopping component SqliteDB
+DEBUG:    [12-05-2026 08:10:54] Stopping component OpenTelemetryClient
+INFO:     [12-05-2026 08:10:54] Application shutdown complete.
+INFO:     [12-05-2026 08:10:54] Finished server process [3047940]

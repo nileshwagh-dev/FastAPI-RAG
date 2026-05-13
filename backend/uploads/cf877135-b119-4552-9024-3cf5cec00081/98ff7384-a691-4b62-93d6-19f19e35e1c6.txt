@@ -1,0 +1,70 @@
+| Method | Endpoint                                      | Description                |
+| ------ | --------------------------------------------- | -------------------------- |
+| POST   | `http://127.0.0.1:8000/api/auth/login`        | User login                 |
+| POST   | `http://127.0.0.1:8000/api/auth/register`     | Register new user          |
+| GET    | `http://127.0.0.1:8000/api/auth/me`           | Get logged-in user details |
+| POST   | `http://127.0.0.1:8000/api/documents/upload`  | Upload documents           |
+| POST   | `http://127.0.0.1:8000/api/query/ask`         | Query uploaded documents   |
+| GET    | `http://127.0.0.1:8000/api/teams/`            | Get all teams              |
+| POST   | `http://127.0.0.1:8000/api/teams/{team_name}` | Create a new team          |
+
+
+Pyloads: 
+
+1] `http://127.0.0.1:8000/api/auth/login` ->
+
+ {
+  "username": "admin",
+  "password": "admin123",
+  "scope": "",
+  "client_id": "",
+  "client_secret": ""
+}
+
+2] http://127.0.0.1:8000/api/auth/register`
+
+{
+  "username": "john_doe",
+  "email": "john@example.com",
+  "password": "Admin@123",
+  "role": "developer",
+  "team_id": "team_001"
+}
+
+3] http://127.0.0.1:8000/api/auth/me
+
+GET API - > [No Payload required]
+
+4] http://127.0.0.1:8000/api/documents/upload
+
+{
+  "file": "llm_api.txt",
+  "team_id": "62237a49-ab24-4fe0-b947-900448b8fac4",
+  "week_label": "",
+  "month_label": ""
+}
+
+5] http://127.0.0.1:8000/api/query/ask
+
+{
+  "question": "what is this doc about?",
+  "team_id": "62237a49-ab24-4fe0-b947-900448b8fac4"
+}
+
+6] http://127.0.0.1:8000/api/teams/
+
+GET API - > [No Payload required]
+
+7]http://127.0.0.1:8000/api/teams/{team_name}
+
+{ 
+   "team_id" : "id of team"
+}
+
+
+8] http://127.0.0.1:8000/api/teams/ [POST]
+
+{
+  "name": "newteam",
+  "description": "new team for qa"
+}'

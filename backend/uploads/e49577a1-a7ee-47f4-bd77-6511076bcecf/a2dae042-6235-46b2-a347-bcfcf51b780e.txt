@@ -1,0 +1,9 @@
+| Method | Endpoint                                      | Description                |
+| ------ | --------------------------------------------- | -------------------------- |
+| POST   | `http://127.0.0.1:8000/api/auth/login`        | User login                 |
+| POST   | `http://127.0.0.1:8000/api/auth/register`     | Register new user          |
+| GET    | `http://127.0.0.1:8000/api/auth/me`           | Get logged-in user details |
+| POST   | `http://127.0.0.1:8000/api/documents/upload`  | Upload documents           |
+| POST   | `http://127.0.0.1:8000/api/query/ask`         | Query uploaded documents   |
+| GET    | `http://127.0.0.1:8000/api/teams/`            | Get all teams              |
+| POST   | `http://127.0.0.1:8000/api/teams/{team_name}` | Create a new team          |
