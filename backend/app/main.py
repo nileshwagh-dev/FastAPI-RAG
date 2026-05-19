@@ -3,7 +3,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 import logging
 import asyncio
-
+from fastapi.staticfiles import StaticFiles
+from app.core.config import settings
 from app.api import auth, documents, query, teams, admin
 from app.core.database import init_db
 from app.core.vector_store import init_vector_store
@@ -39,7 +40,7 @@ async def lifespan(app: FastAPI):
 # APP
 # ─────────────────────────────────────────────
 app = FastAPI(
-    title="Team --RAG System",
+    title="Team --RAG-- System",
     description="Weekly report analysis and intelligent querying for teams",
     version="1.0.0",
     lifespan=lifespan
@@ -74,3 +75,9 @@ app.include_router(admin.router, prefix="/api/admin", tags=["Admin"])
 @app.get("/health")
 async def health_check():
     return {"status": "healthy", "version": "1.0.0"}
+
+app.mount(
+    "/files",
+    StaticFiles(directory=settings.UPLOAD_DIR),
+    name="files"
+)

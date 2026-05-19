@@ -24,6 +24,7 @@ def parse_document(file_path: str, file_type: str) -> str:
         "txt": parse_text,
         "md": parse_text,
         "markdown": parse_text,
+        "csv": parse_csv
     }
 
     parser = parsers.get(file_type.lower())
@@ -197,3 +198,21 @@ def chunk_text(text: str, chunk_size: int = 800, overlap: int = 150) -> List[Dic
     logger.info(f"[CHUNK] Final chunks created: {len(chunks)}")
 
     return chunks
+
+
+
+def parse_csv(file_path: str) -> str:
+    import pandas as pd
+
+    logger.info(f"[CSV] Opening file: {file_path}")
+
+    df = pd.read_csv(file_path)
+
+    # convert to RAG-friendly text format
+    rows = []
+
+    for i, row in df.iterrows():
+        row_text = " | ".join([f"{col}:{row[col]}" for col in df.columns])
+        rows.append(f"[Row {i}] {row_text}")
+
+    return "\n".join(rows)

@@ -15,6 +15,9 @@ class TeamCreate(BaseModel):
     description: Optional[str] = None
 
 
+# =========================
+# CREATE TEAM
+# =========================
 @router.post("/")
 async def create_team(
     data: TeamCreate,
@@ -24,12 +27,26 @@ async def create_team(
     result = await db.execute(select(Team).where(Team.name == data.name))
     if result.scalar_one_or_none():
         raise HTTPException(status_code=400, detail="Team name already exists")
-    team = Team(id=str(uuid.uuid4()), name=data.name, description=data.description)
+
+    team = Team(
+        id=str(uuid.uuid4()),
+        name=data.name,
+        description=data.description
+    )
+
     db.add(team)
     await db.commit()
-    return {"id": team.id, "name": team.name, "description": team.description}
+
+    return {
+        "id": team.id,
+        "name": team.name,
+        "description": team.description
+    }
 
 
+# =========================
+# LIST TEAMS
+# =========================
 @router.get("/")
 async def list_teams(
     db: AsyncSession = Depends(get_db),
@@ -37,29 +54,58 @@ async def list_teams(
 ):
     result = await db.execute(select(Team))
     teams = result.scalars().all()
-    return [{"id": t.id, "name": t.name, "description": t.description} for t in teams]
+
+    return [
+        {
+            "id": t.id,
+            "name": t.name,
+            "description": t.description
+        }
+        for t in teams
+    ]
 
 
+# =========================
+# GET TEAM (WITH DOC IDS ADDED)
+# =========================
 @router.get("/{team_id}")
 async def get_team(
     team_id: str,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    # access control
     if current_user.role != "admin" and current_user.team_id != team_id:
         raise HTTPException(status_code=403, detail="Access denied")
-    result = await db.execute(select(Team).where(Team.id == team_id))
+
+    # get team
+    result = await db.execute(
+        select(Team).where(Team.id == team_id)
+    )
     team = result.scalar_one_or_none()
+
     if not team:
         raise HTTPException(status_code=404, detail="Team not found")
 
-    # Member count
-    mem_result = await db.execute(select(func.count(User.id)).where(User.team_id == team_id))
+    # member count
+    mem_result = await db.execute(
+        select(func.count(User.id)).where(User.team_id == team_id)
+    )
     member_count = mem_result.scalar()
 
-    # Doc count
-    doc_result = await db.execute(select(func.count(Document.id)).where(Document.team_id == team_id))
+    # document count
+    doc_result = await db.execute(
+        select(func.count(Document.id)).where(Document.team_id == team_id)
+    )
     doc_count = doc_result.scalar()
+
+    # =========================
+    # NEW: document IDs list
+    # =========================
+    doc_id_result = await db.execute(
+        select(Document.id).where(Document.team_id == team_id)
+    )
+    doc_ids = [row[0] for row in doc_id_result.all()]
 
     return {
         "id": team.id,
@@ -67,4 +113,5 @@ async def get_team(
         "description": team.description,
         "member_count": member_count,
         "document_count": doc_count,
+        "doc_ids": doc_ids
     }

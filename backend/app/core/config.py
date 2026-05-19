@@ -28,9 +28,9 @@ class Settings(BaseSettings):
     #"http://172.16.242.27:11434"
     #OLLAMA_BASE_URL: str = "http://localhost:11434"
     #OLLAMA_MODEL: str = "mistral:latest"
-    #OLLAMA_MODEL: str = "llama3.2:3b"
+    OLLAMA_MODEL: str = "llama3:latest"
 
-    OLLAMA_MODEL: str = "phi3:mini"
+    #OLLAMA_MODEL: str = "phi3:mini"
     OLLAMA_EMBED_MODEL: str = "nomic-embed-text"
 
     # File Storage
@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     # RAG
     CHUNK_SIZE: int = 800
     CHUNK_OVERLAP: int = 150
-    TOP_K_RESULTS: int = 8
+    TOP_K_RESULTS: int = 3 #8 changed to 3
 
     # Redis
     REDIS_URL: str = "redis://redis:6379/0"

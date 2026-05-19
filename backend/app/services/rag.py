@@ -1,7 +1,7 @@
-import httpx
-import json
 import logging
-from typing import List, Dict, Optional, AsyncGenerator
+import httpx
+import asyncio
+from typing import List, Dict, Optional, Tuple, AsyncGenerator
 
 from app.services.embeddings import get_single_embedding
 from app.core.vector_store import get_or_create_collection, get_admin_collection
@@ -17,21 +17,38 @@ from app.services.prompts import (
 
 logger = logging.getLogger(__name__)
 
+# =========================
+# GLOBAL HTTP CLIENT (IMPORTANT)
+# =========================
+_http_client: httpx.AsyncClient | None = None
+_lock = asyncio.Lock()
 
-# ----------------------------
-# VECTOR RETRIEVAL
-# ----------------------------
+
+async def get_http_client():
+    global _http_client
+    if _http_client is None:
+        async with _lock:
+            if _http_client is None:
+                _http_client = httpx.AsyncClient(
+                    timeout=httpx.Timeout(120.0, connect=5.0),
+                    limits=httpx.Limits(max_connections=50, max_keepalive_connections=20)
+                )
+    return _http_client
+
+
+# =========================
+# VECTOR RETRIEVAL (OPTIMIZED)
+# =========================
 async def retrieve_context(
     query: str,
     team_id: Optional[str] = None,
-    document_id: Optional[str] = None,   # ✅ ADD THIS
+    document_id: Optional[str] = None,
     week_filter: Optional[str] = None,
     month_filter: Optional[str] = None,
-    top_k: int = None,
-) -> tuple[str, List[Dict]]:
+    top_k: int = 5,
+) -> Tuple[str, List[Dict]]:
 
-    top_k = top_k or settings.TOP_K_RESULTS
-
+    # ⚡ embedding (keep single call)
     query_embedding = await get_single_embedding(query)
 
     where = {}
@@ -40,141 +57,87 @@ async def retrieve_context(
     if month_filter:
         where["month_label"] = month_filter
     if document_id:
-        where["document_id"] = document_id   # 🔥 KEY CHANGE 
+        where["document_id"] = document_id
 
-    collection = (
-        get_or_create_collection(team_id)
-        if team_id
-        else get_admin_collection()
-    )
+    collection = get_or_create_collection(team_id) if team_id else get_admin_collection()
 
     try:
-        count = collection.count()
-
-        if count == 0:
-            logger.warning("⚠️ Collection is empty")
-            return "", []
-
+        # ⚡ skip count() → expensive in some vector DBs
         results = collection.query(
             query_embeddings=[query_embedding],
-            n_results=min(top_k, count),
+            n_results=top_k,
             include=["documents", "metadatas", "distances"],
-            where=where if where else None,
+            where=where or None,
         )
 
     except Exception as e:
-        logger.error(f"Vector DB query failed: {e}")
+        logger.error(f"Vector DB error: {e}")
         return "", []
 
-    documents = results.get("documents", [[]])[0]
-    metadatas = results.get("metadatas", [[]])[0]
-    distances = results.get("distances", [[]])[0]
+    docs = results.get("documents", [[]])[0]
+    metas = results.get("metadatas", [[]])[0]
+    dists = results.get("distances", [[]])[0]
 
     context_parts = []
     sources = []
 
-    for doc, meta, dist in zip(documents, metadatas, distances):
+    for doc, meta, dist in zip(docs, metas, dists):
 
-        # 🔴 skip bad matches (very important)
-        if dist > 0.8:
+        # ⚡ stricter filtering reduces LLM load (important latency win)
+        if dist > 0.75:
             continue
 
-        header = (
-            f"[Team: {meta.get('team_name', 'Unknown')} | "
-            f"Week: {meta.get('week_label', 'N/A')} | "
-            f"File: {meta.get('filename', 'N/A')}]"
-        )
-
-        context_parts.append(f"{header}\n{doc}")
+        context_parts.append(doc)
 
         sources.append({
             "team": meta.get("team_name"),
             "week": meta.get("week_label"),
             "month": meta.get("month_label"),
             "filename": meta.get("filename"),
-            "relevance_score": round(1 - dist, 3),
+            "score": round(1 - dist, 3),
         })
 
-    if not context_parts:
-        logger.warning("⚠️ No relevant chunks after filtering")
-        return "", []
-
-    return "\n\n---\n\n".join(context_parts), sources
+    return "\n\n".join(context_parts), sources
 
 
-# ----------------------------
-# OLLAMA STREAMING
-# ----------------------------
-async def stream_llm_response(messages: List[Dict]) -> AsyncGenerator[str, None]:
-    logger.info("Streaming request to Ollama")
+# =========================
+# LLM CALL (REUSED CLIENT)
+# =========================
+async def get_llm_response(messages):
+    client = await get_http_client()
 
-    async with httpx.AsyncClient(timeout=600.0) as client:
-        async with client.stream(
-            "POST",
-            f"{settings.OLLAMA_BASE_URL}/api/chat",
-            json={
-                "model": settings.OLLAMA_MODEL,
-                "messages": messages,
-                "stream": True,
-            },
-        ) as response:
+    url = f"{settings.OLLAMA_BASE_URL}/api/chat"
 
-            async for line in response.aiter_lines():
-                if not line:
-                    continue
-
-                try:
-                    data = json.loads(line)
-
-                    if "message" in data:
-                        yield data["message"]["content"]
-
-                    if data.get("done"):
-                        break
-
-                except json.JSONDecodeError:
-                    continue
-
-
-# ----------------------------
-# OLLAMA NON-STREAMING
-# ----------------------------
-async def get_llm_response(messages: List[Dict]) -> str:
-    logger.info("Calling Ollama API")
+    payload = {
+        "model": "llama3:latest",
+        "messages": messages,
+        "stream": False,
+        "options": {
+            "temperature": 0.2,
+            "num_ctx": 2048   # reduce context load
+        }
+    }
 
     try:
-        async with httpx.AsyncClient(timeout=600.0) as client:
-            response = await client.post(
-                f"{settings.OLLAMA_BASE_URL}/api/chat",
-                json={
-                    "model": settings.OLLAMA_MODEL,
-                    "messages": messages,
-                    "stream": False,
-                },
-            )
+        response = await client.post(
+            url,
+            json=payload,
+            timeout=httpx.Timeout(180.0, connect=10.0)
+        )
 
-        logger.info(f"Ollama status: {response.status_code}")
-
-        if response.status_code >= 400:
-            logger.error(f"Ollama error: {response.text}")
-            return "LLM error occurred."
+        if response.status_code != 200:
+            return f"LLM error: {response.text[:200]}"
 
         data = response.json()
-
-        return data.get("message", {}).get("content", "No response from model.")
+        return data.get("message", {}).get("content", "")
 
     except httpx.ReadTimeout:
-        logger.error("⏱️ Ollama timeout")
-        return "Model took too long to respond. Try again."
-
+        return "LLM timeout (model too slow or overloaded)"
     except Exception as e:
-        logger.error(f"Ollama error: {e}")
-        return "Error connecting to model."
-
-
-# ----------------------------
-# RAG QUERIES
-# ----------------------------
+        return f"LLM failed: {str(e)}"
+# =========================
+# FREEFORM (FAST PATH)
+# =========================
 async def query_freeform(
     question: str,
     team_id: Optional[str],
@@ -182,21 +145,14 @@ async def query_freeform(
     team_name: str = ""
 ) -> Dict:
 
-    logger.info(f"Query: {question}")
-
     context, sources = await retrieve_context(
         question,
         team_id=team_id,
-        top_k=5   # 🔥 reduced for speed
+        top_k=4   # ⚡ reduced tokens = faster LLM
     )
 
-    logger.info(f"Retrieved {len(sources)} sources")
-
     if not context:
-        return {
-            "answer": "No relevant information found.",
-            "sources": []
-        }
+        return {"answer": "No relevant information found.", "sources": []}
 
     messages = build_freeform_prompt(
         context,
@@ -210,131 +166,134 @@ async def query_freeform(
     return {"answer": answer, "sources": sources}
 
 
+# =========================
+# WEEKLY SUMMARY
+# =========================
 async def query_weekly_summary(team_id: str, team_name: str, week: str) -> Dict:
-    query = f"weekly report summary {team_name} {week}"
 
     context, sources = await retrieve_context(
-        query,
+        f"weekly report {team_name} {week}",
         team_id=team_id,
-        week_filter=week
+        week_filter=week,
+        top_k=5
     )
 
     if not context:
         return {"answer": "No reports found.", "sources": []}
 
-    messages = build_weekly_summary_prompt(context, team_name, week)
-    answer = await get_llm_response(messages)
+    answer = await get_llm_response(
+        build_weekly_summary_prompt(context, team_name, week)
+    )
 
     return {"answer": answer, "sources": sources}
 
 
+# =========================
+# CROSS TEAM
+# =========================
 async def query_cross_team(team_ids: List[str], team_names: List[str], week: str) -> Dict:
-    query = f"team comparison {week}"
 
     context, sources = await retrieve_context(
-        query,
-        team_id=None,
+        f"team comparison {week}",
         week_filter=week,
-        top_k=10
+        top_k=8
     )
 
     if not context:
         return {"answer": "No reports found.", "sources": []}
 
-    messages = build_cross_team_prompt(context, team_names, week)
-    answer = await get_llm_response(messages)
+    answer = await get_llm_response(
+        build_cross_team_prompt(context, team_names, week)
+    )
 
     return {"answer": answer, "sources": sources}
 
 
-async def query_blockers(team_id: Optional[str], team_name: str, week: Optional[str]) -> Dict:
-    query = "blockers risks issues"
+# =========================
+# BLOCKERS
+# =========================
+async def query_blockers(team_id: str, team_name: str, week: str) -> Dict:
 
     context, sources = await retrieve_context(
-        query,
+        "blockers risks issues",
         team_id=team_id,
         week_filter=week,
-        top_k=6
+        top_k=5
     )
 
     if not context:
         return {"answer": "No blockers found.", "sources": []}
 
-    messages = build_blocker_tracking_prompt(context, team_name)
-    answer = await get_llm_response(messages)
+    answer = await get_llm_response(
+        build_blocker_tracking_prompt(context, team_name)
+    )
 
     return {"answer": answer, "sources": sources}
 
 
+# =========================
+# GOALS
+# =========================
 async def query_goals_progress(team_id: str, team_name: str, period: str) -> Dict:
-    query = f"goals progress {team_name}"
 
     context, sources = await retrieve_context(
-        query,
+        f"goals progress {team_name}",
         team_id=team_id,
-        top_k=6
+        top_k=5
     )
 
     if not context:
         return {"answer": "No goals data found.", "sources": []}
 
-    messages = build_goals_progress_prompt(context, team_name, period)
-    answer = await get_llm_response(messages)
+    answer = await get_llm_response(
+        build_goals_progress_prompt(context, team_name, period)
+    )
 
     return {"answer": answer, "sources": sources}
 
 
-async def query_monthly_rollup(team_id: Optional[str], team_names: List[str], month: str) -> Dict:
-    query = f"monthly summary {month}"
+# =========================
+# MONTHLY
+# =========================
+async def query_monthly_rollup(team_id: str, team_names: List[str], month: str) -> Dict:
 
     context, sources = await retrieve_context(
-        query,
+        f"monthly summary {month}",
         team_id=team_id,
         month_filter=month,
-        top_k=10
+        top_k=8
     )
 
     if not context:
         return {"answer": "No data found.", "sources": []}
 
-    messages = build_monthly_rollup_prompt(context, team_names, month)
-    answer = await get_llm_response(messages)
+    answer = await get_llm_response(
+        build_monthly_rollup_prompt(context, team_names, month)
+    )
 
     return {"answer": answer, "sources": sources}
 
-#--------------------------->
 
+# =========================
+# DOCUMENT ONLY
+# =========================
 async def query_document_only(
     question: str,
     document_id: str,
     user_role: str
 ) -> Dict:
 
-    logger.info(f"Document RAG query: {document_id}")
-
     context, sources = await retrieve_context(
-        query=question,
-        team_id=None,
-        document_id=document_id,   # 🔥 CRITICAL
+        question,
+        document_id=document_id,
         top_k=5
     )
 
     if not context:
-        return {
-            "answer": "No relevant information found in this document.",
-            "sources": []
-        }
+        return {"answer": "No relevant information found in this document.", "sources": []}
 
-    messages = build_freeform_prompt(
-        context,
-        question,
-        user_role,
-        ""
+    answer = await get_llm_response(
+        build_freeform_prompt(context, question, user_role, "")
     )
 
-    answer = await get_llm_response(messages)
-
-    return {
-        "answer": answer,
-        "sources": sources
-    }
+    return {"answer": answer, "sources": sources}
